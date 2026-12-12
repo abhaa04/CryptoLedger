@@ -1,4 +1,4 @@
-"""Structural checks use synthetic payloads, without wallets or funds."""
+﻿"""Structural checks use synthetic payloads, without wallets or funds."""
 
 import pytest
 
@@ -9,8 +9,8 @@ from core.blockchain import Blockchain, genesis
 @pytest.fixture
 def chain() -> Blockchain:
     ledger = Blockchain(test_difficulty=1)
-    ledger.mine_block([{"amount_units": 10}])
-    ledger.mine_block()
+    ledger.mine_pending("a" * 64)
+    ledger.mine_pending("a" * 64)
     return ledger
 
 
@@ -42,9 +42,7 @@ def test_missing_or_rewritten_genesis() -> None:
 
 def test_main_ledger_mining() -> None:
     ledger = Blockchain()
-    payload = [{"amount_units": 2}]
-    stats = ledger.mine_block(payload)
-    payload[0]["amount_units"] = 3
+    stats = ledger.mine_pending("a" * 64)
     first, mined = ledger.blocks
     assert mined.previous_hash == first.hash
     assert mined.difficulty == 3 and mined.hash.startswith("000")
@@ -75,7 +73,7 @@ def test_tampering_and_remining(chain: Blockchain) -> None:
     middle = chain.blocks[1]
     middle.transactions[0]["amount_units"] = 11
     with pytest.raises(ValueError, match="Hash mismatch"):
-        chain.mine_block()
+        chain.mine_pending("a" * 64)
     assert len(chain.blocks) == 3
     middle.mine(1)
     assert "Block 2 - Broken previous hash link" == chain.validate_chain()[1]
@@ -92,12 +90,4 @@ def test_recomputed_hash_without_work(chain: Blockchain) -> None:
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_nonfinite_payload_rejected(chain: Blockchain, value: float) -> None:
     with pytest.raises(ValueError):
-        chain.mine_block([{"sample": value}])
-    assert len(chain.blocks) == 3
-    assert chain.validate_chain()[0]
-
-
-def test_invalid_candidate_never_committed(chain: Blockchain) -> None:
-    with pytest.raises(ValueError, match="transaction list"):
-        chain.mine_block(["bad"])  # type: ignore[list-item]
-    assert len(chain.blocks) == 3
+        canonical_json({"sample": value})

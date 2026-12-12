@@ -1,10 +1,12 @@
-﻿# CryptoLedger
+# CryptoLedger
 
-CryptoLedger is a local Python simulator for learning how a blockchain records ordered data. CLX has no real value. Day 1 covers only in-memory block structure, mining and tamper detection. See [the project requirements](CryptoLedger_PRD.md).
+CryptoLedger is a single-node Python simulator for learning how signatures, Proof of Work and account balances interact. CLX has no real value.
 
-## Run locally in PowerShell
+**Day 2 warning** - Demo private keys are unencrypted in memory. Never use real keys or funds. Wallets, blocks and pending transfers disappear when Python exits. There is no persistence or Streamlit interface yet.
 
-Use Python 3.11 or newer. The commands below use the tested Python 3.12 launcher and work without activating the environment. Run them from the project directory.
+## Setup and tests
+
+Run from the project directory in PowerShell with Python 3.11 or newer. These commands use Python 3.12. Skip environment creation if already set up.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -12,36 +14,43 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-The runtime uses only the standard library. pytest is the only direct test dependency. Tests run offline.
-
-## Mine a block and see tamper detection
+## Mine and transfer CLX
 
 ```powershell
 @"
+from decimal import Decimal
 from core.blockchain import Blockchain
+from core.wallet import Wallet
+from core.transaction import Transaction
+from core.tokenomics import UNIT, parse_amount
 
 chain = Blockchain()
-print(chain.mine_block([{"amount_units": 10}]))
-print(chain.blocks[-1])
-print(chain.validate_chain())
-
-chain.blocks[1].transactions[0]["amount_units"] = 11
+alice, bob = Wallet.generate('Alice'), Wallet.generate('Bob')
+chain.mine_pending(alice.address)
+tx = Transaction.create_signed(alice, bob.address, parse_amount('10'),
+                               chain.get_next_nonce(alice.address))
+chain.add_transaction(tx)
+print('Fee', Decimal(tx.fee_units) / UNIT)
+print('Alice available', Decimal(chain.get_available_balance(alice.address)) / UNIT)
+chain.mine_pending(bob.address)
+for wallet in (alice, bob):
+    print(wallet.label, Decimal(chain.get_balance(wallet.address)) / UNIT)
 print(chain.validate_chain())
 "@ | .\.venv\Scripts\python.exe -
 ```
 
-The first check should return True. Changing the sample amount leaves the original digest in place, so the second check should report a hash mismatch at block 1. Every run starts fresh. The example data moves no funds.
+Alice earns 50 CLX and sends 10 CLX plus a 0.01 CLX fee. Her available balance drops to 39.99 immediately. Bob receives 10 CLX on confirmation plus 50 CLX issuance and the fee for mining. The final 39.99 and 60.01 CLX balances sum to 100 CLX. Fees redistribute existing coins.
 
-## How it works
+## How the ledger works
 
-- **Encoding and hashing** in `core/block.py` use compact, sorted JSON with ASCII escapes and UTF-8 encoding. Object key order has no effect. Transaction order matters. SHA-256 covers every block field except the stored hash, which would otherwise depend on itself.
-- **Genesis** in `core/blockchain.py` starts at index zero with the Unix epoch in UTC, 64 zero characters for its previous hash, an empty transaction list, zero nonce and zero difficulty. It issues zero CLX and requires no mining.
-- **Proof of Work** tries consecutive nonces starting at zero until the digest starts with three hexadecimal zeroes. Each digit represents four bits, so a uniformly distributed digest has a 1 in 4,096 chance of qualifying. Actual attempts vary. Mining reports attempts including the successful one and elapsed seconds.
-- **Validation** checks the existing chain and the candidate before appending. It checks exact genesis, positions, UTC timestamps, nonce and payload structure, hash links, recomputed digests, configured difficulty and proof. Re-mining an edited block changes the digest referenced by its successor. The first failure includes a reason.
-- **Tests** in `tests/test_blockchain.py` exercise the default target and explicitly isolated chains with reduced difficulty. The validator never takes its expected difficulty from a block.
+- **Wallets** in `core/wallet.py` use Ed25519 keys. SHA-256 of the raw public key identifies the account. The private key signs locally and never enters a transaction.
+- **Transfers** in `core/transaction.py` sign the chain ID, transfer type, parties, amount, fee, public key and sequential sender nonce. The transaction ID also commits to the signature. The nonce starts at zero and prevents replay.
+- **Money** in `core/tokenomics.py` uses 100,000,000 integer units per CLX. Decimal input permits eight places. The 0.1% fee rounds up to a whole unit. Starting at 50 CLX, issuance halves every 100 blocks with integer truncation. The schedule yields slightly under 10,000 CLX over its lifetime, well below the 21 million CLX ceiling.
+- **Blocks** in `core/block.py` hash ordered transactions and block metadata using canonical JSON and SHA-256. Mining searches nonces from zero for three leading hexadecimal zeroes. Genesis is fixed at the Unix epoch with zero supply and no mining.
+- **Validation** in `core/blockchain.py` checks links and proof, then replays signed payments in order. Each mined block ends with exactly one coinbase paying issuance plus fees. Pending payments reserve debits without crediting incoming funds. Use `mine_pending` in place of Day 1's synthetic `mine_block`.
 
-## Scope and trust
+## Limitations
 
-This single-node exercise has no independent peers or trusted external checkpoint. A writer with full local access can replace a suffix and redo its work, or rewrite the entire history after genesis. Structural validity alone cannot establish ownership or authorize payments.
+This educational ledger replays history for each query, which favors clarity over speed. Mining accepts a valid address supplied by the caller. Local wallet selection belongs to the future UI. No peers or external checkpoint protect against someone rewriting and re-mining the entire local ledger. Analytics and benchmarks are pending.
 
-The planned currency uses 100,000,000 integer units per CLX. Rewards, fees, supply rules, signatures, wallets and balance checks are outside Day 1. There is no persistence, interface or benchmark yet. Use synthetic data only. Never enter real keys or funds.
+See [project requirements](CryptoLedger_PRD.md).
