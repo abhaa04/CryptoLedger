@@ -98,6 +98,10 @@ class Blockchain:
             accounts.transfer(data, pending=True)
         return accounts
 
+    def validate_pending(self) -> None:
+        """Raise on invalid confirmed history or pending reservations."""
+        self._reserved()
+
     def get_balance(self, address: str) -> int:
         return self._replay().balances.get(address, 0)
 

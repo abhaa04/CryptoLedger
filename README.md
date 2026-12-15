@@ -1,8 +1,8 @@
-# CryptoLedger
+﻿# CryptoLedger
 
 CryptoLedger is a single-node Python simulator for learning how signatures, Proof of Work and account balances interact. CLX has no real value.
 
-**Day 2 warning** - Demo private keys are unencrypted in memory. Never use real keys or funds. Wallets, blocks and pending transfers disappear when Python exits. There is no persistence or Streamlit interface yet.
+**Local demo only.** Wallet private keys are saved unencrypted. Never use real keys or funds. Keep the app on localhost.
 
 ## Setup and tests
 
@@ -14,7 +14,29 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-## Mine and transfer CLX
+## Run the local app
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Open [CryptoLedger](http://127.0.0.1:8501) in your browser. Run one process with one active user. Stop it with Ctrl+C.
+
+1. In **Wallets**, create Alice and Bob. Each card shows a copyable public address and both balances.
+2. In **Mining**, select Alice and mine an empty block for 50 CLX.
+3. In **Transfer**, select Alice and Bob, enter 10 and check the 0.01 CLX fee before signing. Alice has 39.99 CLX available until confirmation.
+4. Mine with Bob. **Dashboard** should show 100 CLX issued, two mined blocks and one confirmed transfer.
+5. In **Explorer**, search for block 2 or paste the transaction ID. Validate the chain. Restart the app and verify 39.99 CLX for Alice and 60.01 CLX for Bob.
+
+## Local storage
+
+The app initializes genesis once. `utils/storage.py` saves versioned blocks and pending transfers to `data/blockchain.json` and private keys to `data/wallets.local.json`. Both are ignored by Git. Each changed file is replaced atomically using a temporary file in the same directory. There is no cross-file transaction or concurrent writer support.
+
+On each rerun the app verifies stored hashes, replays confirmed and pending payments and checks wallet key pairs. Invalid or incomplete files block writes. Stop the app, preserve both files and restore a known good pair from your own backup. If both files are missing the app treats the directory as a first launch. Losing the keys prevents signing from those wallets.
+
+## Optional in-memory example
+
+This separate Python example does not read or write your Streamlit data.
 
 ```powershell
 @"
@@ -51,6 +73,6 @@ Alice earns 50 CLX and sends 10 CLX plus a 0.01 CLX fee. Her available balance d
 
 ## Limitations
 
-This educational ledger replays history for each query, which favors clarity over speed. Mining accepts a valid address supplied by the caller. Local wallet selection belongs to the future UI. No peers or external checkpoint protect against someone rewriting and re-mining the entire local ledger. Analytics and benchmarks are pending.
+This educational ledger replays history for each query, which favors clarity over speed. Mining accepts a valid address supplied by the caller. The interface restricts mining to local wallets. No peers or external checkpoint protect against someone rewriting and re-mining the entire local ledger. Analytics and benchmarks are pending.
 
 See [project requirements](CryptoLedger_PRD.md).

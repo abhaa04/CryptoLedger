@@ -1,4 +1,4 @@
-"""Ephemeral demo keys. Never use real wallet keys."""
+"""Local plaintext demo keys. Never use real wallet keys."""
 from dataclasses import dataclass, field
 from hashlib import sha256
 
